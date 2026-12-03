@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GarbaPark Vadodara — Project Model</title>
+<meta name="description" content="A free-of-cost project model for a Navratri parking-booking website for Vadodara: season and daily passes, ANPR gate entry, wallet auto-deduct, and an opt-in 'find my parked vehicle' map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Outfit:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  /* ============ THEME ============ */
+  :root {
+    --font-body: 'Outfit', system-ui, sans-serif;
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-mono: 'Space Mono', 'SF Mono', Consolas, monospace;
+
+    --bg: #faf6f0;
+    --surface: #ffffff;
+    --surface-elevated: #fffdfa;
+    --border: rgba(74, 38, 15, 0.10);
+    --border-bright: rgba(74, 38, 15, 0.20);
+    --text: #2a1a12;
+    --text-dim: #7d6b5d;
+    --text-bright: #1a0f09;
+
+    --accent: #c2410c;
+    --accent-dim: rgba(194, 65, 12, 0.09);
+    --gold: #a9780c;
+    --gold-dim: rgba(169, 120, 12, 0.10);
+    --maroon: #8a1c2f;
+    --maroon-dim: rgba(138, 28, 47, 0.09);
+    --green: #4d7c0f;
+    --green-dim: rgba(77, 124, 15, 0.10);
+    --red: #b91c1c;
+    --red-dim: rgba(185, 28, 28, 0.09);
+
+    --shadow: 0 2px 10px rgba(74, 38, 15, 0.06), 0 1px 2px rgba(74, 38, 15, 0.04);
+    --shadow-lg: 0 8px 30px rgba(74, 38, 15, 0.10), 0 2px 6px rgba(74, 38, 15, 0.05);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #191210;
+      --surface: #221816;
+      --surface-elevated: #2a1e1a;
+      --border: rgba(255, 235, 220, 0.09);
+      --border-bright: rgba(255, 235, 220, 0.20);
+      --text: #f2e7dd;
+      --text-dim: #ad988a;
+      --text-bright: #fdf6ef;
+
+      --accent: #f97316;
+      --accent-dim: rgba(249, 115, 22, 0.14);
+      --gold: #e0b64a;
+      --gold-dim: rgba(224, 182, 74, 0.14);
+      --maroon: #e57a92;
+      --maroon-dim: rgba(229, 122, 146, 0.13);
+      --green: #a3c34a;
+      --green-dim: rgba(163, 195, 74, 0.13);
+      --red: #f87171;
+      --red-dim: rgba(248, 113, 113, 0.13);
+
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.30);
+      --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.40);
+    }
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(ellipse at 15% 0%, var(--accent-dim) 0%, transparent 45%),
+      radial-gradient(ellipse at 90% 10%, var(--gold-dim) 0%, transparent 40%);
+    background-attachment: fixed;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.65;
+    padding: 40px;
+    min-height: 100vh;
+    overflow-wrap: break-word;
+  }
+
+  /* ============ ANIMATION ============ */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .animate { animation: fadeUp 0.5s ease-out both; animation-delay: calc(var(--i, 0) * 0.06s); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* ============ LAYOUT ============ */
+  .wrap {
+    max-width: 1360px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 186px 1fr;
+    gap: 0 44px;
+  }
+  .main { min-width: 0; }
+  .grid > *, .flex > * { min-width: 0; }
+
+  /* ============ TOC ============ */
+  .toc {
+    position: sticky;
+    top: 24px;
+    align-self: start;
+    padding: 14px 0;
+    grid-row: 1 / -1;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+  }
+  .toc::-webkit-scrollbar { width: 3px; }
+  .toc::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 2px; }
+  .toc-title {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    padding: 0 0 10px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .toc a {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-dim);
+    text-decoration: none;
+    padding: 5px 8px;
+    border-radius: 5px;
+    border-left: 2px solid transparent;
+    transition: all 0.15s;
+    line-height: 1.35;
+    margin-bottom: 1px;
+  }
+  .toc a:hover { color: var(--text); background: var(--surface); }
+  .toc a.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-dim); }
+
+  /* ============ HERO ============ */
+  .hero { padding: 24px 0 36px; }
+  .kicker {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 2.5px;
+    color: var(--accent);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .kicker::before {
+    content: '';
+    width: 26px; height: 2px;
+    background: var(--accent);
+    display: inline-block;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-size: clamp(38px, 6vw, 68px);
+    font-weight: 600;
+    line-height: 1.02;
+    letter-spacing: -1.5px;
+    color: var(--text-bright);
+    margin-bottom: 18px;
+    text-wrap: balance;
+  }
+  h1 em { font-style: italic; color: var(--accent); }
+  .hero-sub {
+    font-size: clamp(17px, 1.4vw, 20px);
+    line-height: 1.6;
+    color: var(--text-dim);
+    max-width: 62ch;
+  }
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 26px;
+  }
+  .pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-bright);
+    color: var(--text-dim);
+    background: var(--surface);
+  }
+  .pill strong { color: var(--text); font-weight: 700; }
+
+  /* ============ SECTIONS ============ */
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    margin: 54px 0 22px;
+    padding-top: 26px;
+    border-top: 1px solid var(--border);
+    scroll-margin-top: 20px;
+  }
+  .sec-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    padding: 2px 8px;
+    border: 1px solid var(--accent);
+    border-radius: 5px;
+    flex-shrink: 0;
+  }
+  .sec-head h2 {
+    font-family: var(--font-display);
+    font-size: clamp(24px, 3vw, 34px);
+    font-weight: 600;
+    letter-spacing: -0.5px;
+    color: var(--text-bright);
+    line-height: 1.15;
+  }
+  .lead { font-size: 18px; line-height: 1.7; color: var(--text-dim); max-width: 68ch; margin-bottom: 24px; }
+  .lead strong { color: var(--text); }
+
+  /* ============ CARDS ============ */
+  .ve-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+  }
+  .ve-card--elevated { background: var(--surface-elevated); box-shadow: var(--shadow-lg); }
+  .ve-card--hero {
+    background: linear-gradient(135deg, color-mix(in srgb, var(--surface) 88%, var(--accent) 12%), var(--surface));
+    border-color: color-mix(in srgb, var(--border) 55%, var(--accent) 45%);
+    box-shadow: var(--shadow-lg);
+  }
+  .card-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.6px;
+    color: var(--accent);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-label::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .ve-card h3 { font-family: var(--font-display); font-size: 19px; font-weight: 600; color: var(--text-bright); margin-bottom: 8px; }
+  .ve-card p { font-size: 14.5px; line-height: 1.65; color: var(--text-dim); }
+  .ve-card p + p { margin-top: 10px; }
+
+  .card-grid { display: grid; gap: 16px; }
+  .cols-2 { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .cols-3 { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+
+  /* ============ KPI ROW ============ */
+  .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin: 24px 0 8px; }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+  }
+  .kpi__v { font-family: var(--font-display); font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: -1px; color: var(--text-bright); font-variant-numeric: tabular-nums; }
+  .kpi__v span { font-size: 20px; color: var(--accent); }
+  .kpi__l { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--text-dim); margin-top: 8px; }
+
+  /* ============ MERMAID ============ */
+  .diagram-shell { position: relative; }
+  .diagram-shell__hint { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); margin-bottom: 8px; opacity: 0.75; }
+  .mermaid-wrap {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 32px 24px;
+    overflow: auto;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 440px;
+    cursor: grab;
+    box-shadow: var(--shadow);
+  }
+  .mermaid-wrap.is-panning { cursor: grabbing; user-select: none; }
+  .zoom-controls {
+    position: absolute; top: 8px; right: 8px;
+    display: flex; gap: 2px; z-index: 10;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; padding: 2px;
+  }
+  .zoom-controls button {
+    width: 28px; height: 28px; border: none; background: transparent;
+    color: var(--text-dim); font-family: var(--font-mono); font-size: 14px;
+    cursor: pointer; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .zoom-controls button:hover { background: var(--border); color: var(--text); }
+  .zoom-label { font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); padding: 0 6px; white-space: nowrap; align-self: center; }
+  .mermaid-viewport { position: relative; overflow: hidden; width: 100%; height: 100%; min-height: 300px; }
+  .mermaid-canvas { position: absolute; top: 0; left: 0; }
+  .mermaid .nodeLabel { font-family: var(--font-body) !important; font-size: 16px !important; }
+  .mermaid .edgeLabel { font-family: var(--font-mono) !important; font-size: 12.5px !important; }
+  .mermaid .node rect, .mermaid .node circle, .mermaid .node polygon { stroke-width: 1.5px !important; }
+  .mermaid .edge-pattern-solid { stroke-width: 1.5px !important; }
+
+  /* ============ TABLE ============ */
+  .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 1.55; }
+  table.data thead { position: sticky; top: 0; z-index: 2; }
+  table.data th {
+    background: var(--surface-elevated);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-dim);
+    text-align: left;
+    padding: 12px 16px;
+    border-bottom: 2px solid var(--border-bright);
+    white-space: nowrap;
+  }
+  table.data td { padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text); }
+  table.data tbody tr:nth-child(even) { background: var(--accent-dim); }
+  table.data tbody tr:hover { background: var(--border); }
+  table.data tbody tr:last-child td { border-bottom: none; }
+  table.data .wide { min-width: 210px; }
+  table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+  table.data code { font-family: var(--font-mono); font-size: 11.5px; background: var(--accent-dim); color: var(--accent); padding: 1px 5px; border-radius: 3px; }
+  table.data small { display: block; color: var(--text-dim); font-size: 11.5px; margin-top: 3px; }
+
+  .status { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 6px; white-space: nowrap; }
+  .status--match { background: var(--green-dim); color: var(--green); }
+  .status--gap { background: var(--red-dim); color: var(--red); }
+  .status--warn { background: var(--gold-dim); color: var(--gold); }
+  .status--info { background: var(--accent-dim); color: var(--accent); }
+
+  /* ============ MAP ============ */
+  .map-panel { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: stretch; }
+  .map-controls { display: flex; flex-direction: column; gap: 14px; }
+  .toggle-row {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  }
+  .toggle-row__text { min-width: 0; }
+  .toggle-row__title { font-weight: 600; font-size: 14px; color: var(--text-bright); }
+  .toggle-row__desc { font-size: 12px; color: var(--text-dim); line-height: 1.5; margin-top: 3px; }
+  .switch { position: relative; width: 46px; height: 26px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; cursor: pointer;
+    background: var(--border-bright); border-radius: 999px; transition: 0.2s;
+  }
+  .slider::before {
+    content: ''; position: absolute; height: 20px; width: 20px; left: 3px; bottom: 3px;
+    background: #fff; border-radius: 50%; transition: 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+  .switch input:checked + .slider { background: var(--green); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
+
+  .btn {
+    font-family: var(--font-body); font-size: 14px; font-weight: 600;
+    padding: 11px 16px; border-radius: 9px; cursor: pointer;
+    border: 1px solid var(--border-bright); background: var(--surface); color: var(--text);
+    transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.15s ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+  .btn--primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn--primary:hover { background: color-mix(in srgb, var(--accent) 85%, #000); }
+  .btn--ghost { background: transparent; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  .map-status {
+    font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5;
+    padding: 12px 14px; border-radius: 9px; border: 1px dashed var(--border-bright);
+    color: var(--text-dim); background: var(--surface); min-height: 62px;
+  }
+  .map-status strong { color: var(--text); }
+  .map-status.is-on { border-color: var(--green); border-style: solid; background: var(--green-dim); color: var(--text); }
+  .map-status.is-off { border-color: var(--gold); border-style: solid; background: var(--gold-dim); color: var(--text); }
+
+  #parkMap {
+    height: 100%; min-height: 440px; width: 100%;
+    border-radius: 12px; border: 1px solid var(--border); z-index: 1;
+  }
+  .map-frame { position: relative; }
+  .map-legend {
+    position: absolute; bottom: 12px; left: 12px; z-index: 500;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--border); border-radius: 9px;
+    padding: 10px 12px; font-family: var(--font-mono); font-size: 10.5px; color: var(--text);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .map-legend span { display: flex; align-items: center; gap: 7px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+  .leaflet-container { font-family: var(--font-body) !important; }
+
+  /* ============ TIMELINE ============ */
+  .timeline { position: relative; padding-left: 34px; margin-top: 8px; }
+  .timeline::before { content: ''; position: absolute; left: 9px; top: 6px; bottom: 6px; width: 2px; background: var(--border-bright); }
+  .tl-item { position: relative; margin-bottom: 20px; }
+  .tl-item::before {
+    content: ''; position: absolute; left: -33px; top: 5px; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--surface); border: 3px solid var(--accent);
+  }
+  .tl-item.is-future::before { border-color: var(--gold); }
+  .tl-phase { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.4px; color: var(--accent); }
+  .tl-item.is-future .tl-phase { color: var(--gold); }
+  .tl-title { font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--text-bright); margin: 3px 0 5px; }
+  .tl-body { font-size: 14px; color: var(--text-dim); line-height: 1.6; max-width: 72ch; }
+
+  /* ============ CALLOUT ============ */
+  .callout {
+    border-radius: 0 10px 10px 0;
+    padding: 15px 20px; font-size: 14px; line-height: 1.6;
+    border: 1px solid var(--border); border-left: 4px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+    color: var(--text-dim); margin-top: 18px;
+  }
+  .callout strong { color: var(--text); }
+  .callout--warn { border-left-color: var(--gold); background: var(--gold-dim); }
+  .callout--good { border-left-color: var(--green); background: var(--green-dim); }
+  .callout--privacy { border-left-color: var(--maroon); background: var(--maroon-dim); }
+  .callout code { font-family: var(--font-mono); font-size: 12px; background: var(--surface); color: var(--accent); padding: 1px 5px; border-radius: 3px; }
+
+  /* ============ LIST ============ */
+  ul.ticks { list-style: none; padding: 0; }
+  ul.ticks li { padding-left: 22px; position: relative; font-size: 14.5px; line-height: 1.6; color: var(--text-dim); margin-bottom: 9px; }
+  ul.ticks li::before { content: '›'; position: absolute; left: 4px; color: var(--accent); font-weight: 700; font-size: 17px; line-height: 1.4; }
+  ul.ticks li strong { color: var(--text); }
+  ul.ticks code { font-family: var(--font-mono); font-size: 12px; background: var(--accent-dim); color: var(--accent); padding: 1px 5px; border-radius: 3px; }
+
+  /* ============ FOOTER ============ */
+  footer { margin-top: 64px; padding-top: 28px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-dim); line-height: 1.7; }
+  footer h4 { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 1.6px; color: var(--text-dim); margin-bottom: 10px; }
+  footer a { color: var(--accent); text-decoration: none; border-bottom: 1px solid transparent; }
+  footer a:hover { border-bottom-color: var(--accent); }
+  .prior { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 22px; margin-top: 6px; }
+
+  .disclaimer { margin-top: 22px; font-style: italic; opacity: 0.85; }
+
+  /* ============ RESPONSIVE ============ */
+  @media (max-width: 1000px) {
+    body { padding: 16px; }
+    .wrap { grid-template-columns: 1fr; gap: 0; }
+    .toc {
+      position: sticky; top: 0; z-index: 200; max-height: none;
+      display: flex; gap: 4px; align-items: center;
+      overflow-x: auto; -webkit-overflow-scrolling: touch;
+      background: var(--bg); border-bottom: 1px solid var(--border);
+      padding: 10px 16px; margin: 0 -16px; grid-row: auto;
+    }
+    .toc::-webkit-scrollbar { display: none; }
+    .toc-title { display: none; }
+    .toc a {
+      white-space: nowrap; flex-shrink: 0; border-left: none;
+      border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0;
+      padding: 6px 10px; font-size: 11px;
+    }
+    .toc a.active { border-left: none; border-bottom-color: var(--accent); background: var(--surface); }
+    .main { padding-top: 22px; }
+    .sec-head { scroll-margin-top: 56px; }
+    .map-panel { grid-template-columns: 1fr; }
+    #parkMap { min-height: 340px; }
+    .mermaid-wrap { padding: 16px 12px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <nav class="toc" id="toc">
+    <div class="toc-title">Contents</div>
+    <a href="#s1">1 · The problem</a>
+    <a href="#s2">2 · How it works</a>
+    <a href="#s3">3 · The pass system</a>
+    <a href="#s4">4 · Find my vehicle</a>
+    <a href="#s5">5 · Vadodara rollout</a>
+    <a href="#s6">6 · Free tech stack</a>
+    <a href="#s7">7 · Privacy &amp; data</a>
+    <a href="#s8">8 · What it costs</a>
+    <a href="#s9">9 · Next steps</a>
+  </nav>
+
+  <div class="main">
+
+    <!-- ============ HERO ============ -->
+    <header class="hero">
+      <div class="kicker animate" style="--i:0">Project model · personal build · free of cost</div>
+      <h1 class="animate" style="--i:1">GarbaPark <em>Vadodara</em></h1>
+      <p class="hero-sub animate" style="--i:2">
+        Book your two-wheeler or car parking <strong>before</strong> you reach the garba plot.
+        Season pass includes parking. Daily pass pre-books a slot. A camera reads your number
+        plate at the gate — no cash, no queue, no half-refunds. And an optional
+        <strong>“find my parked vehicle”</strong> pin that you can switch off any time.
+      </p>
+      <div class="hero-meta animate" style="--i:3">
+        <span class="pill">Pilot: <strong>1 plot</strong></span>
+        <span class="pill">Then: <strong>city-wide Vadodara</strong></span>
+        <span class="pill">Running cost: <strong>₹0 to start</strong></span>
+        <span class="pill">Entry: <strong>ANPR camera</strong></span>
+      </div>
+    </header>
+
+    <!-- ============ 1 · PROBLEM ============ -->
+    <section id="s1">
+      <div class="sec-head animate" style="--i:0">
+        <span class="sec-num">01</span>
+        <h2>The problem on the ground</h2>
+      </div>
+      <p class="lead animate" style="--i:1">
+        Every Navratri night in Vadodara, the same scene repeats outside the big plots:
+        a kilometre of two-wheelers waiting to park, one person at the gate collecting cash,
+        and a payment app that fails because the network is jammed with ten thousand other phones.
+        You pay first, you may not get a slot, and there is <strong>no refund</strong>.
+      </p>
+      <div class="card-grid cols-3">
+        <div class="ve-card animate" style="--i:2">
+          <div class="card-label">Queue</div>
+          <h3>Long parking lines</h3>
+          <p>Everyone arrives in the same 8–10 pm window. The plot fills, people circle, and the queue backs onto the main road.</p>
+        </div>
+        <div class="ve-card animate" style="--i:3">
+          <div class="card-label">Payment</div>
+          <h3>Cash or dead network</h3>
+          <p>The gate runs on cash, and UPI fails at peak. Change runs out. No digital record, no receipt, no accountability.</p>
+        </div>
+        <div class="ve-card animate" style="--i:4">
+          <div class="card-label">Fairness</div>
+          <h3>Paid but no slot</h3>
+          <p>You pay at the gate, then find the area full — and there is no refund and no way to prove you paid.</p>
+        </div>
+      </div>
+      <div class="callout animate" style="--i:5">
+        <strong>The core shift this model makes:</strong> move the transaction <em>before</em> arrival.
+        Reserve the slot, pay online while the network is calm, and let the gate verify you by
+        number plate in under ten seconds. The queue disappears because there is nothing to settle at the gate.
+      </div>
+    </section>
+
+    <!-- ============ 2 · HOW IT WORKS ============ -->
+    <section id="s2">
+      <div class="sec-head animate" style="--i:0">
+        <span class="sec-num">02</span>
+        <h2>How one vehicle gets in</h2>
+      </div>
+      <p class="lead animate" style="--i:1">
+        Two paths, one gate. A <strong>season pass</strong> already carries parking, so the holder drives
+        straight to the camera. A <strong>daily pass</strong> requires a slot booked and paid in advance.
+        Either way, the gate reads the plate and decides.
+      </p>
+
+      <section class="diagram-shell animate" style="--i:2">
+        <p class="diagram-shell__hint">Ctrl / Cmd + wheel to zoom · drag to pan when zoomed · double-click to fit</p>
+        <div class="mermaid-wrap">
+          <div class="zoom-controls">
+            <button type="button" data-action="zoom-in" title="Zoom in">+</button>
+            <button type="button" data-action="zoom-out" title="Zoom out">&minus;</button>
+            <button type="button" data-action="zoom-fit" title="Smart fit">&#8634;</button>
+            <button type="button" data-action="zoom-one" title="1:1 zoom">1:1</button>
+            <button type="button" data-action="zoom-expand" title="Open full size">&#x26F6;</button>
+            <span class="zoom-label">Loading…</span>
+          </div>
+          <div class="mermaid-viewport">
+            <div class="mermaid mermaid-canvas"></div>
+          </div>
+        </div>
+        <script type="text/plain" class="diagram-source">
+          flowchart TD
+            A["Register once<br/>phone + vehicle no."] --> B{"Pass type?"}
+            B -->|"Season"| C["Parking included"]
+            B -->|"Daily"| D["Pre-book + pay<br/>before entry"]
+            D --> E["Slot + plate<br/>added to list"]
+            C --> F["ANPR reads plate"]
+            E --> F
+            F --> G{"Valid pass?"}
+            G -->|"Yes"| H["Gate opens"]
+            G -->|"No"| I["Fallback:<br/>QR or cash"]
+            H --> J{"Overstay?"}
+            I --> J
+            J -->|"Yes"| K["Auto-deduct<br/>from wallet"]
+            J -->|"No"| L["Exit, no charge"]
+            K --> L
+            classDef season fill:#a9780c22,stroke:#a9780c,stroke-width:1.5px
+            classDef daily fill:#c2410c22,stroke:#c2410c,stroke-width:1.5px
+            classDef gate fill:#4d7c0f22,stroke:#4d7c0f,stroke-width:1.5px
+            class C season
+            class D,E daily
+            class F,G,H,I,J gate
+        </script>
+      </section>
+
+      <div class="card-grid cols-2" style="margin-top:20px">
+        <div class="ve-card animate" style="--i:3">
+          <div class="card-label">At the gate</div>
+          <h3>Camera does the checking</h3>
+          <p>An ANPR camera reads the plate as the bike approaches. If it matches a pass, the barrier lifts. If not, the rider falls back to a QR scan or cash — so a dead phone never blocks the line.</p>
+        </div>
+        <div class="ve-card animate" style="--i:4">
+          <div class="card-label">One pass, one vehicle</div>
+          <h3>Plate is the identity</h3>
+          <p>Each pass is tied to one registered number plate. That stops pass-sharing and makes overstay easy to bill automatically — the wallet is debited the moment the vehicle exits late.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 3 · PASS SYSTEM ============ -->
+    <section id="s3">
+      <div class="sec-head animate" style="--i:0">
+        <span class="sec-num">03</span>
+        <h2>Season pass vs daily pass</h2>
+      </div>
+      <p class="lead animate" style="--i:1">
+        The whole model turns on one rule: a season pass <strong>includes</strong> parking; a daily pass
+        <strong>must reserve</strong> a slot. That keeps regulars frictionless and lets occasional
+        visitors get a guaranteed spot without blocking the gate.
+      </p>
+      <div class="table-wrap animate" style="--i:2">
+        <div class="table-scroll">
+          <table class="data">
+            <thead>
+              <tr>
+                <th class="wide">What happens</th>
+                <th>Season pass</th>
+                <th>Daily pass</th>
+                <th>Walk-in</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="wide">Parking slot</td>
+                <td><span class="status status--match">Included</span></td>
+                <td><span class="status status--warn">Must pre-book</span></td>
+                <td><span class="status status--gap">No guarantee</span></td>
+              </tr>
+              <tr>
+                <td class="wide">When you pay</td>
+                <td>Once, for the season</td>
+                <td>Online, before entry</td>
+                <td>At the gate, if space left</td>
+              </tr>
+              <tr>
+                <td class="wide">Gate entry</td>
+                <td>ANPR opens on plate match</td>
+                <td>ANPR opens on plate match</td>
+                <td>QR scan or cash</td>
+              </tr>
+              <tr>
+                <td class="wide">One pass, one vehicle</td>
+                <td>1 plate registered</td>
+                <td>1 plate registered</td>
+                <td>Not registered</td>
+              </tr>
+              <tr>
+                <td class="wide">Overstay</td>
+                <td>Wallet auto-deduct</td>
+                <td>Wallet auto-deduct</td>
+                <td>Cash at exit</td>
+              </tr>
+              <tr>
+                <td class="wide">Refund if no show</td>
+                <td>N/A</td>
+                <td>Auto-refund to wallet</td>
+                <td>N/A</td>
+              </tr>
+              <tr>
+                <td class="wide">Best for</td>
+                <td>Regulars, all 9 nights</td>
+                <td>One-night visitors</td>
+                <td>Last-minute arrivals</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="callout callout--good animate" style="--i:3">
+        <strong>The refund fix.</strong> A daily pass that is booked but not used is auto-refunded to the
+        wallet — the exact “paid but no slot, no half-back” problem, solved by reversing it: the money
+        only leaves when the plate actually passes the camera, or is returned if the slot goes unused.
+      </div>
+    </section>
+
+    <!-- ============ 4 · FIND MY VEHICLE ============ -->
+    <section id="s4">
+      <div class="sec-head animate" style="--i:0">
+        <span class="sec-num">04</span>
+        <h2>Find where you parked</h2>
+      </div>
+      <p class="lead animate" style="--i:1">
+        Optional feature: when you enter, the app can drop a pin at your parking spot and show it on a map,
+        so you can walk back to your bike or car without hunting. Because it is a location feature,
+        it is <strong>off by default</strong> — you choose to switch it on, and you can wipe it any time.
+      </p>
+
+      <div class="map-panel animate" style="--i:2">
+        <div class="map-controls">
+          <div class="toggle-row">
+            <div class="toggle-row__text">
+              <div class="toggle-row__title">Remember my parking spot</div>
+              <div class="toggle-row__desc">Off by default. When on, your spot is saved only on this device so you can find it again.</div>
+            </div>
+            <label class="switch" aria-label="Remember my parking spot">
+              <input type="checkbox" id="rememberToggle">
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn--primary" id="parkHereBtn">I've parked here</button>
+            <button class="btn btn--ghost" id="clearBtn">Clear</button>
+          </div>
+          <button class="btn btn--ghost" id="gpsBtn" style="width:100%">Use my current GPS location</button>
+
+          <div class="map-status" id="mapStatus">
+            Toggle is <strong>off</strong>. Move the map to where you parked and press
+            <strong>“I've parked here”</strong> — nothing is saved until you turn the toggle on.
+          </div>
+
+          <div class="callout callout--privacy" style="margin-top:2px">
+            <strong>Privacy, in plain words.</strong> A parking pin is personal location data.
+            This demo keeps it in your own browser only. In the live app it would be opt-in, never
+            sold, and deletable in one tap.
+          </div>
+        </div>
+
+        <div class="map-frame">
+          <div id="parkMap"></div>
+          <div class="map-legend">
+            <span><i class="dot" style="background:#a9780c"></i> Example garba plots</span>
+            <span><i class="dot" style="background:#8a1c2f"></i> Your parked vehicle</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 5 · ROLLOUT ============ -->
+    <section id="s5">
+      <div class="sec-head animate" style="--i:0">
+        <span class="sec-num">05</span>
+        <h2>Vadodara rollout: pilot, then city</h2>
+      </div>
+      <p class="lead animate" style="--i:1">
+        Prove it on one plot in one Navratri, then scale. The pilot is about surviving peak load,
+        not about features.
+      </p>
+      <div class="timeline">
+        <div class="tl-item animate" style="--i:2">
+          <div class="tl-phase">Phase 1 · Pilot — 1 plot</div>
+          <div class="tl-title">One plot, one season</div>
+          <div class="tl-body">Pick a single high-footfall garba ground. Run passes + pre-booked daily slots + one ANPR camera at the two-wheeler gate. Offline fallback (QR/cash) stays on. Goal: get 2,000+ vehicles through without a queue, and prove the auto-deduct and refund logic works in the real crowd.</div>
+        </div>
+        <div class="tl-item animate" style="--i:3">
+          <div class="tl-phase">Phase 2 · Hardening</div>
+          <div class="tl-title">Survive peak night</div>
+          <div class="tl-body">Tune for the 9 pm spike: queue-less entry target under 10 seconds per vehicle, low-bandwidth mode, and a paper backup list for the gate. Add the “find my vehicle” map as an opt-in for the pilot users.</div>
+        </div>
+        <div class="tl-item is-future animate" style="--i:4">
+          <div class="tl-phase">Phase 3 · City-wide Vadodara</div>
+          <div class="tl-title">All major plots + public parking</div>
+          <div class="tl-body">Roll to the main garba plots across Vadodara, then extend the same pass to other events — weddings, exhibitions, cricket nights — and to municipal parking. One account, one wallet, any venue.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 6 · TECH STACK ============ -->
+    <section id="s6">
+      <div class="sec-head animate" style="--i:0">
+        <span class="sec-num">06</span>
+        <h2>Free-of-cost tech stack</h2>
+      </div>
+      <p class="lead animate" style="--i:1">
+        As a personal project you can build and host the whole thing for <strong>₹0</strong> to start.
+        Every piece below has a free tier; you only pay when real volume arrives.
+      </p>
+      <div class="table-wrap animate" style="--i:2">
+        <div class="table-scroll">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Layer</th>
+                <th class="wide">Free tool</th>
+                <th class="wide">Why this one</th>
+                <th>When you'd pay</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Website / app</td>
+                <td><code>HTML + PWA</code></td>
+                <td class="wide">One codebase, installs to the phone home screen, no app-store fee.</td>
+                <td>Never — it's free</td>
+              </tr>
+              <tr>
+                <td>Hosting</td>
+                <td><code>Netlify / Vercel / GitHub Pages</code></td>
+                <td class="wide">Free static hosting with HTTPS; deploys on every save.</td>
+                <td>Only at heavy traffic</td>
+              </tr>
+              <tr>
+                <td>Map</td>
+                <td><code>Leaflet + OpenStreetMap</code></td>
+                <td class="wide">Fully free and open. This page already uses it for the parking pin.</td>
+                <td>Google Maps is billed after a small free credit — swap only if you need Street View</td>
+              </tr>
+              <tr>
+                <td>Database + login</td>
+                <td><code>Supabase free tier</code></td>
+                <td class="wide">Postgres, phone-OTP auth, and realtime — enough for a pilot.</td>
+                <td>Past ~50k rows / heavy use</td>
+              </tr>
+              <tr>
+                <td>Payments</td>
+                <td><code>Razorpay / UPI</code></td>
+                <td class="wide">No setup fee; per-transaction charge only. UPI is the cheapest rail in India.</td>
+                <td>Per transaction (≈2%)</td>
+              </tr>
+              <tr>
+                <td>Number-plate reading</td>
+                <td><code>Open-source ANPR (e.g. FastALPR)</code></td>
+                <td class="wide">Runs on a local mini-PC/phone at the gate — no per-scan cloud bill.</td>
+                <td>Only the camera hardware</td>
+              </tr>
+              <tr>
+                <td>Gate hardware</td>
+                <td><code>Camera + barrier</code></td>
+                <td class="wide">The one real cost. A two-wheeler lane can start with a camera and a manual/boom barrier.</td>
+                <td>Per plot (one-time)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="callout animate" style="--i:3">
+        <strong>Why not Google Maps everywhere?</strong> You asked for gmap — and Google Maps Embed is free
+        for light use, but it starts billing once you cross a monthly credit, and a parking app makes many
+        map loads per user. For a free personal project, <strong>Leaflet + OpenStreetMap</strong> gives you the
+        same “show my pin on a map” result with no key and no bill. You can drop Google Maps back in later
+        if you want Street View or Places search.
+      </div>
+    </section>
+
+    <!-- ============ 7 · PRIVACY ============ -->
+    <section id="s7">
+      <div class="sec-head animate" style="--i:0">
+        <span class="sec-num">07</span>
+        <h2>Privacy &amp; data — the honest part</h2>
+      </div>
+      <p class="lead animate" style="--i:1">
+        Your instinct is right: a “where I parked” feature is location data, and location data is
+        sensitive. Design it so the default is privacy, not convenience.
+      </p>
+      <div class="card-grid cols-2">
+        <div class="ve-card animate" style="--i:2">
+          <div class="card-label">Design rules</div>
+          <ul class="ticks">
+            <li><strong>Off by default.</strong> The user turns the parking pin on; nothing is captured silently.</li>
+            <li><strong>Only while parked.</strong> Location is recorded at entry, not continuously tracked.</li>
+            <li><strong>One-tap delete.</strong> Clearing the pin wipes it immediately.</li>
+            <li><strong>Not shared.</strong> The pin is for the owner, never sold or shown to others.</li>
+            <li><strong>Minimal.</strong> Store the pin, not a movement history.</li>
+          </ul>
+        </div>
+        <div class="ve-card animate" style="--i:3">
+          <div class="card-label">India context</div>
+          <h3>DPDP Act, 2023</h3>
+          <p>India's Digital Personal Data Protection Act treats location as personal data. The practical
+          checklist for a project like this is simple: <strong>consent</strong> before collecting, a clear
+          <strong>purpose</strong> (find my vehicle), the ability to <strong>erase</strong> it, and a
+          named person responsible for it.</p>
+          <p>Number-plate data is the same story — collect it for entry, don't keep it longer than needed.</p>
+        </div>
+      </div>
+      <div class="callout callout--privacy animate" style="--i:4">
+        <strong>Rule of thumb:</strong> if a feature only works by tracking people, make it opt-in and make
+        it deletable. A parking app should never become a movement-tracking app by accident.
+      </div>
+    </section>
+
+    <!-- ============ 8 · COST ============ -->
+    <section id="s8">
+      <div class="sec-head animate" style="--i:0">
+        <span class="sec-num">08</span>
+        <h2>What it actually costs</h2>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi animate" style="--i:1">
+          <div class="kpi__v">₹0</div>
+          <div class="kpi__l">Software to launch</div>
+        </div>
+        <div class="kpi animate" style="--i:2">
+          <div class="kpi__v">₹0<span>/mo</span></div>
+          <div class="kpi__l">Hosting on free tier</div>
+        </div>
+        <div class="kpi animate" style="--i:3">
+          <div class="kpi__v">~2%</div>
+          <div class="kpi__l">Payment fee per ticket</div>
+        </div>
+        <div class="kpi animate" style="--i:4">
+          <div class="kpi__v">1</div>
+          <div class="kpi__l">Camera + barrier per plot</div>
+        </div>
+      </div>
+      <div class="table-wrap animate" style="--i:5; margin-top:20px">
+        <div class="table-scroll">
+          <table class="data">
+            <thead>
+              <tr>
+                <th class="wide">Item</th>
+                <th>Pilot (1 plot)</th>
+                <th>City-wide</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="wide">Software build</td>
+                <td class="num">₹0</td>
+                <td class="num">₹0</td>
+                <td>Your time; all free tiers</td>
+              </tr>
+              <tr>
+                <td class="wide">Hosting &amp; database</td>
+                <td class="num">₹0</td>
+                <td class="num">₹0–2k/mo</td>
+                <td>Free until real traffic</td>
+              </tr>
+              <tr>
+                <td class="wide">ANPR camera + barrier</td>
+                <td class="num">One-time</td>
+                <td class="num">Per plot</td>
+                <td>The main real spend</td>
+              </tr>
+              <tr>
+                <td class="wide">Payments</td>
+                <td class="num">~2%</td>
+                <td class="num">~2%</td>
+                <td>Only on money collected</td>
+              </tr>
+              <tr>
+                <td class="wide">Domain name</td>
+                <td class="num">₹700–900/yr</td>
+                <td class="num">Same</td>
+                <td>Optional — free subdomain works</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 9 · NEXT STEPS ============ -->
+    <section id="s9">
+      <div class="sec-head animate" style="--i:0">
+        <span class="sec-num">09</span>
+        <h2>Next steps</h2>
+      </div>
+      <p class="lead animate" style="--i:1">In order, if you want to actually ship this.</p>
+      <div class="card-grid cols-2">
+        <div class="ve-card ve-card--hero animate" style="--i:2">
+          <div class="card-label">Do first</div>
+          <ol class="ticks" style="counter-reset:none">
+            <li>Talk to <strong>one</strong> Vadodara garba plot organiser and ask what they charge for parking today.</li>
+            <li>Build a clickable prototype of the booking + pass screen (no backend yet).</li>
+            <li>Test ANPR on a cheap camera with real Vadodara number plates, at night, in a crowd.</li>
+          </ol>
+        </div>
+        <div class="ve-card animate" style="--i:3">
+          <div class="card-label">Then</div>
+          <ol class="ticks" style="counter-reset:none">
+            <li>Wire Supabase + Razorpay in test mode and run 50 dummy passes end to end.</li>
+            <li>Add the opt-in parking pin (this page's map is the proof of concept).</li>
+            <li>Pilot one plot, measure entry time per vehicle, then decide on city-wide.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="callout animate" style="--i:4">
+        <strong>Remember the earlier point:</strong> none of this is patentable or “registered” — it's an
+        execution play. Your edge is the venue relationship and surviving the 9 pm crush, not the software.
+      </div>
+    </section>
+
+    <footer>
+      <h4>Prior art referenced while building this model</h4>
+      <p>This model was shaped by looking at what already runs in India, so it doesn't reinvent a solved piece:</p>
+      <div class="prior">
+        <span>AmdaPark / Show My Parking — AMC smart parking, Ahmedabad</span>
+        <span>STANDWAY — book, pay, QR entry</span>
+        <span>ParkingAdda — wallet + monthly pass</span>
+        <span>Parkin — ANPR / FASTag ticketless entry</span>
+        <span>LotPilot — auto-deduct on exit</span>
+        <span>GarbaTown / District — garba event passes</span>
+      </div>
+      <p class="disclaimer">
+        Project model for a personal, free-of-cost build. Plot names on the map are illustrative examples,
+        not confirmed venues. Figures are planning estimates, not quotes. For anything you act on commercially —
+        payments, data handling, or a venue contract — check with a qualified professional.
+      </p>
+    </footer>
+
+  </div><!-- /main -->
+</div><!-- /wrap -->
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  /* ============ PARKING MAP ============ */
+  (function () {
+    var mapEl = document.getElementById('parkMap');
+    if (!mapEl || typeof L === 'undefined') return;
+
+    var map = L.map('parkMap', { scrollWheelZoom: false }).setView([22.3072, 73.1812], 12);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // Illustrative example plots across Vadodara
+    var plots = [
+      { p: [22.3105, 73.1812], n: 'Example plot A — city centre' },
+      { p: [22.2930, 73.1650], n: 'Example plot B — west Vadodara' },
+      { p: [22.3220, 73.2050], n: 'Example plot C — east Vadodara' },
+      { p: [22.2750, 73.1950], n: 'Example plot D — south Vadodara' }
+    ];
+    plots.forEach(function (v) {
+      L.circleMarker(v.p, {
+        radius: 8, color: '#a9780c', weight: 2,
+        fillColor: '#a9780c', fillOpacity: 0.55
+      }).addTo(map).bindPopup('<strong>' + v.n + '</strong><br><small>Illustrative location</small>');
+    });
+
+    var carPin = null;
+    var toggle = document.getElementById('rememberToggle');
+    var statusEl = document.getElementById('mapStatus');
+    var STORE = 'garbapark_spot';
+
+    function setStatus(html, cls) {
+      statusEl.className = 'map-status' + (cls ? ' ' + cls : '');
+      statusEl.innerHTML = html;
+    }
+
+    function dropPin(latlng) {
+      if (carPin) { map.removeLayer(carPin); }
+      carPin = L.circleMarker(latlng, {
+        radius: 10, color: '#8a1c2f', weight: 3,
+        fillColor: '#8a1c2f', fillOpacity: 0.85
+      }).addTo(map).bindPopup('<strong>Your vehicle</strong><br><small>Saved on this device</small>').openPopup();
+    }
+
+    function restore() {
+      try {
+        var saved = JSON.parse(localStorage.getItem(STORE) || 'null');
+        if (saved && toggle.checked) {
+          dropPin([saved.lat, saved.lng]);
+          map.setView([saved.lat, saved.lng], 15);
+          setStatus('<strong>Saved spot restored.</strong> ' + saved.lat.toFixed(4) + ', ' + saved.lng.toFixed(4) + ' — kept only on this device.', 'is-on');
+        }
+      } catch (e) { /* ignore */ }
+    }
+
+    toggle.addEventListener('change', function () {
+      if (!toggle.checked) {
+        if (carPin) { map.removeLayer(carPin); carPin = null; }
+        try { localStorage.removeItem(STORE); } catch (e) {}
+        setStatus('Toggle is <strong>off</strong>. Your spot has been cleared and is no longer saved.', 'is-off');
+      } else {
+        setStatus('Toggle is <strong>on</strong>. Move the map to where you parked and press “I\'ve parked here”.', 'is-on');
+      }
+    });
+
+    document.getElementById('parkHereBtn').addEventListener('click', function () {
+      var c = map.getCenter();
+      if (!toggle.checked) {
+        setStatus('Nothing saved — privacy mode is <strong>on</strong>. Turn the toggle on first if you want to remember this spot.', 'is-off');
+        return;
+      }
+      dropPin(c);
+      try { localStorage.setItem(STORE, JSON.stringify({ lat: c.lat, lng: c.lng })); } catch (e) {}
+      setStatus('<strong>Spot saved</strong> at ' + c.lat.toFixed(4) + ', ' + c.lng.toFixed(4) + '. Stored on this device only — clear any time.', 'is-on');
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', function () {
+      if (carPin) { map.removeLayer(carPin); carPin = null; }
+      try { localStorage.removeItem(STORE); } catch (e) {}
+      setStatus('Spot cleared. Nothing about your parking is stored now.', 'is-off');
+    });
+
+    document.getElementById('gpsBtn').addEventListener('click', function () {
+      if (!navigator.geolocation) {
+        setStatus('This browser does not offer location access.', 'is-off');
+        return;
+      }
+      setStatus('Asking your device for location…');
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        var ll = [pos.coords.latitude, pos.coords.longitude];
+        map.setView(ll, 16);
+        if (toggle.checked) {
+          dropPin(ll);
+          try { localStorage.setItem(STORE, JSON.stringify({ lat: ll[0], lng: ll[1] })); } catch (e) {}
+          setStatus('<strong>Using your GPS location.</strong> Spot saved on this device.', 'is-on');
+        } else {
+          setStatus('Centred on your GPS location, but <strong>nothing was saved</strong> — privacy mode is on.', 'is-off');
+        }
+      }, function () {
+        setStatus('Could not get your location (permission denied or blocked). Drag the map and press “I\'ve parked here” instead.', 'is-off');
+      }, { enableHighAccuracy: true, timeout: 8000 });
+    });
+
+    restore();
+  })();
+
+  /* ============ TOC SCROLL SPY ============ */
+  (function () {
+    var toc = document.getElementById('toc');
+    if (!toc) return;
+    var links = toc.querySelectorAll('a');
+    var sections = [];
+    links.forEach(function (link) {
+      var id = link.getAttribute('href').slice(1);
+      var el = document.getElementById(id);
+      if (el) sections.push({ id: id, el: el, link: link });
+    });
+
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          links.forEach(function (l) { l.classList.remove('active'); });
+          var match = sections.find(function (s) { return s.el === entry.target; });
+          if (match) {
+            match.link.classList.add('active');
+            if (window.innerWidth <= 1000) {
+              match.link.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+            }
+          }
+        }
+      });
+    }, { rootMargin: '-10% 0px -80% 0px' });
+
+    sections.forEach(function (s) { observer.observe(s.el); });
+
+    links.forEach(function (link) {
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        var id = link.getAttribute('href').slice(1);
+        var el = document.getElementById(id);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          history.replaceState(null, '', '#' + id);
+        }
+      });
+    });
+  })();
+</script>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  import elkLayouts from 'https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk/dist/mermaid-layout-elk.esm.min.mjs';
+
+  const config = {
+    fitPadding: 28, minHeight: 440, maxHeightPx: 1060, maxHeightVh: 0.9,
+    maxInitialZoom: 1.6, minZoom: 0.08, maxZoom: 6.5, zoomStep: 0.14, readabilityFloor: 0.3
+  };
+  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+  let activeDrag = null;
+  addEventListener('mousemove', (e) => activeDrag?.onMove(e));
+  addEventListener('mouseup', () => { activeDrag?.onEnd(); activeDrag = null; });
+
+  const isDark = matchMedia('(prefers-color-scheme: dark)').matches;
+
+  mermaid.registerLayoutLoaders(elkLayouts);
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: 'base',
+    look: 'classic',
+    layout: 'elk',
+    themeVariables: {
+      fontFamily: "'Outfit', system-ui, sans-serif",
+      fontSize: '16px',
+      primaryColor: isDark ? '#4a2410' : '#fbe6d8',
+      primaryBorderColor: isDark ? '#f97316' : '#c2410c',
+      primaryTextColor: isDark ? '#f2e7dd' : '#2a1a12',
+      secondaryColor: isDark ? '#3d2f0e' : '#f6ecc9',
+      secondaryBorderColor: isDark ? '#e0b64a' : '#a9780c',
+      secondaryTextColor: isDark ? '#f2e7dd' : '#2a1a12',
+      tertiaryColor: isDark ? '#3a1520' : '#f7dde2',
+      tertiaryBorderColor: isDark ? '#e57a92' : '#8a1c2f',
+      tertiaryTextColor: isDark ? '#f2e7dd' : '#2a1a12',
+      lineColor: isDark ? '#ad988a' : '#a08d7d',
+      noteBkgColor: isDark ? '#3d2f0e' : '#fdf6e3',
+      noteTextColor: isDark ? '#f2e7dd' : '#2a1a12',
+      noteBorderColor: isDark ? '#e0b64a' : '#a9780c'
+    }
+  });
+
+  function initDiagram(shell) {
+    const wrap = shell.querySelector('.mermaid-wrap');
+    const viewport = shell.querySelector('.mermaid-viewport');
+    const canvas = shell.querySelector('.mermaid-canvas');
+    const source = shell.querySelector('.diagram-source');
+    const label = shell.querySelector('.zoom-label');
+    if (!wrap || !viewport || !canvas || !source || !label) return;
+
+    let zoom = 1, fitMode = 'contain', panX = 0, panY = 0, svgW = 0, svgH = 0;
+    let sx = 0, sy = 0, spx = 0, spy = 0, touchDist = 0, touchCx = 0, touchCy = 0;
+
+    function constrainPan() {
+      const vpW = viewport.clientWidth, vpH = viewport.clientHeight;
+      const rW = svgW * zoom, rH = svgH * zoom, pad = config.fitPadding;
+      panX = (rW + pad * 2 <= vpW) ? (vpW - rW) / 2 : clamp(panX, vpW - rW - pad, pad);
+      panY = (rH + pad * 2 <= vpH) ? (vpH - rH) / 2 : clamp(panY, vpH - rH - pad, pad);
+    }
+    function applyTransform() {
+      const svg = canvas.querySelector('svg');
+      if (!svg || !svgW) return;
+      constrainPan();
+      svg.style.width = (svgW * zoom) + 'px';
+      svg.style.height = (svgH * zoom) + 'px';
+      canvas.style.transform = `translate(${panX}px, ${panY}px)`;
+      label.textContent = Math.round(zoom * 100) + '% — ' + fitMode;
+    }
+    function canPan() {
+      return svgW * zoom + config.fitPadding * 2 > viewport.clientWidth
+          || svgH * zoom + config.fitPadding * 2 > viewport.clientHeight;
+    }
+    function computeSmartFit() {
+      const vpW = viewport.clientWidth, vpH = viewport.clientHeight;
+      const aW = Math.max(80, vpW - config.fitPadding * 2);
+      const aH = Math.max(80, vpH - config.fitPadding * 2);
+      const contain = Math.min(aW / svgW, aH / svgH);
+      let z = contain, mode = 'contain';
+      if (contain < config.readabilityFloor) {
+        const chartR = svgH / svgW, vpR = vpH / Math.max(vpW, 1);
+        if (chartR >= vpR) { z = aW / svgW; mode = 'width-priority'; }
+        else { z = aH / svgH; mode = 'height-priority'; }
+      }
+      return { zoom: clamp(z, config.minZoom, config.maxInitialZoom), mode };
+    }
+    function fitDiagram() {
+      if (!svgW) return;
+      const fit = computeSmartFit();
+      zoom = fit.zoom; fitMode = fit.mode;
+      panX = (viewport.clientWidth - svgW * zoom) / 2;
+      panY = (viewport.clientHeight - svgH * zoom) / 2;
+      applyTransform();
+    }
+    function setOneToOne() {
+      zoom = clamp(1, config.minZoom, config.maxZoom); fitMode = '1:1';
+      panX = (viewport.clientWidth - svgW * zoom) / 2;
+      panY = (viewport.clientHeight - svgH * zoom) / 2;
+      applyTransform();
+    }
+    function zoomAround(factor, cx, cy) {
+      const next = clamp(zoom * factor, config.minZoom, config.maxZoom);
+      const ratio = next / zoom;
+      panX = cx - ratio * (cx - panX);
+      panY = cy - ratio * (cy - panY);
+      zoom = next; fitMode = 'custom';
+      applyTransform();
+    }
+    function readSvgNaturalSize(svg) {
+      let w = 0, h = 0;
+      if (svg.viewBox?.baseVal?.width > 0) { w = svg.viewBox.baseVal.width; h = svg.viewBox.baseVal.height; }
+      if (!w) { w = parseFloat(svg.getAttribute('width')) || 0; h = parseFloat(svg.getAttribute('height')) || 0; }
+      if (!w) { const b = svg.getBBox(); w = b.width; h = b.height; }
+      if (!w) { const r = svg.getBoundingClientRect(); w = r.width || 1000; h = r.height || 700; }
+      if (!svg.getAttribute('viewBox')) svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      return { w, h };
+    }
+    function setAdaptiveHeight() {
+      if (!svgW) return;
+      const usableW = Math.max(280, wrap.getBoundingClientRect().width - 2);
+      const idealH = (svgH / svgW) * usableW + config.fitPadding * 2;
+      const maxVp = Math.floor(innerHeight * config.maxHeightVh);
+      const hardMax = Math.min(config.maxHeightPx, Math.max(config.minHeight + 40, maxVp));
+      wrap.style.height = Math.round(clamp(idealH, config.minHeight, hardMax)) + 'px';
+    }
+    function openInNewTab() {
+      const svg = canvas.querySelector('svg');
+      if (!svg) return;
+      const clone = svg.cloneNode(true);
+      clone.style.width = ''; clone.style.height = '';
+      const bg = isDark ? '#191210' : '#faf6f0';
+      const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Diagram</title><style>
+      body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+      background:${bg};padding:40px;box-sizing:border-box}
+      svg{max-width:100%;max-height:90vh;height:auto}
+      </style></head><body>${clone.outerHTML}</body></html>`;
+      open(URL.createObjectURL(new Blob([html], { type: 'text/html' })), '_blank');
+    }
+    async function render() {
+      try {
+        const code = source.textContent.trim();
+        if (!code) { label.textContent = 'Error: empty source'; return; }
+        const id = 'diagram-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+        const { svg } = await mermaid.render(id, code);
+        canvas.innerHTML = svg;
+        const svgNode = canvas.querySelector('svg');
+        if (!svgNode) { label.textContent = 'Error: no SVG'; return; }
+        const size = readSvgNaturalSize(svgNode);
+        svgW = size.w; svgH = size.h;
+        svgNode.removeAttribute('width'); svgNode.removeAttribute('height');
+        svgNode.style.maxWidth = 'none'; svgNode.style.display = 'block';
+        setAdaptiveHeight(); fitDiagram();
+      } catch (err) {
+        console.error('Mermaid render failed:', err);
+        label.textContent = 'Error: ' + (err.message || 'render failed');
+      }
+    }
+
+    const actions = {
+      'zoom-in': () => zoomAround(1 + config.zoomStep, viewport.clientWidth / 2, viewport.clientHeight / 2),
+      'zoom-out': () => zoomAround(1 / (1 + config.zoomStep), viewport.clientWidth / 2, viewport.clientHeight / 2),
+      'zoom-fit': fitDiagram,
+      'zoom-one': setOneToOne,
+      'zoom-expand': openInNewTab
+    };
+    Object.entries(actions).forEach(([action, handler]) => {
+      wrap.querySelector(`[data-action="${action}"]`)?.addEventListener('click', handler);
+    });
+    viewport.addEventListener('dblclick', fitDiagram);
+    viewport.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const rect = viewport.getBoundingClientRect();
+        const factor = e.deltaY < 0 ? 1 + config.zoomStep : 1 / (1 + config.zoomStep);
+        zoomAround(factor, e.clientX - rect.left, e.clientY - rect.top);
+        return;
+      }
+      if (canPan()) { e.preventDefault(); panX -= e.deltaX; panY -= e.deltaY; applyTransform(); }
+    }, { passive: false });
+    viewport.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.zoom-controls') || !canPan()) return;
+      wrap.classList.add('is-panning');
+      sx = e.clientX; sy = e.clientY; spx = panX; spy = panY;
+      e.preventDefault();
+      activeDrag = {
+        onMove: (ev) => { panX = spx + (ev.clientX - sx); panY = spy + (ev.clientY - sy); applyTransform(); },
+        onEnd: () => { wrap.classList.remove('is-panning'); }
+      };
+    });
+    viewport.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        sx = e.touches[0].clientX; sy = e.touches[0].clientY; spx = panX; spy = panY;
+      } else if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        touchDist = Math.sqrt(dx * dx + dy * dy);
+        const r = viewport.getBoundingClientRect();
+        touchCx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
+        touchCy = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
+      }
+    }, { passive: true });
+    viewport.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1 && canPan()) {
+        if (touchDist > 0) {
+          sx = e.touches[0].clientX; sy = e.touches[0].clientY; spx = panX; spy = panY; touchDist = 0;
+        }
+        e.preventDefault();
+        panX = spx + (e.touches[0].clientX - sx);
+        panY = spy + (e.touches[0].clientY - sy);
+        applyTransform();
+      } else if (e.touches.length === 2 && touchDist > 0) {
+        e.preventDefault();
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        zoomAround(d / touchDist, touchCx, touchCy);
+        touchDist = d;
+      }
+    }, { passive: false });
+    new ResizeObserver(() => { if (svgW) { setAdaptiveHeight(); fitDiagram(); } }).observe(wrap);
+    render();
+  }
+  document.querySelectorAll('.diagram-shell').forEach(initDiagram);
+</script>
+
+</body>
+</html>

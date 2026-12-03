@@ -1,0 +1,95 @@
+name: Collect AI data
+
+# Generates the site's content with Gemini ONCE and commits it as plain JSON.
+# The published site then reads docs/data/*.json and never calls Gemini,
+# so it keeps working if the key is removed, rate-limited or becomes paid.
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Dataset keys to collect, comma separated (blank = all)'
+        required: false
+        default: ''
+      force:
+        description: 'Regenerate even if the file already exists (1 = yes)'
+        required: false
+        default: '0'
+  schedule:
+    # Every Monday at 03:00 UTC = 08:30 IST
+    - cron: '0 3 * * 1'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect-ai-data
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generate data with Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          ONLY: ${{ inputs.only }}
+          FORCE: ${{ inputs.force }}
+        run: node scripts/collect.mjs
+
+      - name: Commit collected data
+        run: |
+          git config user.name  "garbaparking-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/data
+          if git diff --staged --quiet; then
+            echo "No data changes to commit."
+          else
+            git commit -m "data: refresh AI content $(date -u +%Y-%m-%d)"
+            git push
+          fi
+
+      # Optional durability copy. Runs only when both Drive secrets exist,
+      # so the workflow stays green for anyone who has not set them up.
+      - name: Mirror data to Google Drive (optional)
+        env:
+          GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+        run: |
+          if [ -z "$GDRIVE_SA_JSON" ]; then
+            echo "Drive mirror skipped — GDRIVE_SA_JSON secret not set."
+            exit 0
+          fi
+          if [ -z "$GDRIVE_FOLDER_ID" ]; then
+            echo "Drive mirror skipped — GDRIVE_FOLDER_ID secret not set."
+            exit 0
+          fi
+
+          echo "Installing rclone..."
+          curl -sSL https://downloads.rclone.org/rclone-current-linux-amd64.zip -o /tmp/rclone.zip
+          unzip -q /tmp/rclone.zip -d /tmp
+          RCLONE="$(find /tmp -maxdepth 2 -type f -name rclone | head -1)"
+          chmod +x "$RCLONE"
+
+          echo "$GDRIVE_SA_JSON" > /tmp/sa.json
+          CONF=/tmp/rclone.conf
+          "$RCLONE" --config "$CONF" config create gdrive drive \
+            scope=drive.file \
+            service_account_file=/tmp/sa.json \
+            --non-interactive
+
+          mkdir -p /tmp/mirror
+          cp -r docs/data/. /tmp/mirror/
+          "$RCLONE" --config "$CONF" copy /tmp/mirror "gdrive,root_folder_id=$GDRIVE_FOLDER_ID:" \
+            --include "*.json" --verbose
+          echo "Mirrored docs/data to Drive folder $GDRIVE_FOLDER_ID"

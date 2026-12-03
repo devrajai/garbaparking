@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pari — GarbaPark Vadodara assistant</title>
+<meta name="description" content="Pari answers parking questions for Navratri garba venues in Vadodara, from data collected once and stored as static files. No API key needed at runtime.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Outfit:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --font-body: 'Outfit', system-ui, sans-serif;
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-mono: 'Space Mono', 'SF Mono', Consolas, monospace;
+
+    --bg: #faf6f0;
+    --surface: #ffffff;
+    --surface-2: #fffdfa;
+    --border: rgba(74, 38, 15, 0.10);
+    --border-bright: rgba(74, 38, 15, 0.20);
+    --text: #2a1a12;
+    --text-dim: #7d6b5d;
+    --text-bright: #1a0f09;
+    --accent: #c2410c;
+    --accent-dim: rgba(194, 65, 12, 0.09);
+    --gold: #a9780c;
+    --gold-dim: rgba(169, 120, 12, 0.10);
+    --green: #4d7c0f;
+    --green-dim: rgba(77, 124, 15, 0.10);
+    --shadow: 0 2px 10px rgba(74, 38, 15, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #191210; --surface: #221816; --surface-2: #2a1e1a;
+      --border: rgba(255, 235, 220, 0.09); --border-bright: rgba(255, 235, 220, 0.20);
+      --text: #f2e7dd; --text-dim: #ad988a; --text-bright: #fdf6ef;
+      --accent: #f97316; --accent-dim: rgba(249, 115, 22, 0.14);
+      --gold: #e0b64a; --gold-dim: rgba(224, 182, 74, 0.14);
+      --green: #a3c34a; --green-dim: rgba(163, 195, 74, 0.13);
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.30);
+    }
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: var(--font-body); background-color: var(--bg); color: var(--text);
+    line-height: 1.6; min-height: 100vh; padding: 28px 20px 40px;
+    background-image: radial-gradient(ellipse at 12% 0%, var(--accent-dim) 0%, transparent 45%);
+    overflow-wrap: break-word;
+  }
+  .shell { max-width: 1120px; margin: 0 auto; }
+
+  /* header */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .mark {
+    width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--accent), var(--gold));
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-family: var(--font-display); font-size: 20px; font-weight: 600;
+  }
+  .brand h1 { font-family: var(--font-display); font-size: 24px; font-weight: 600; letter-spacing: -0.5px; color: var(--text-bright); line-height: 1.1; }
+  .brand p { font-size: 12.5px; color: var(--text-dim); }
+  .badge {
+    font-family: var(--font-mono); font-size: 10.5px; letter-spacing: 0.5px;
+    padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-bright);
+    color: var(--text-dim); background: var(--surface); white-space: nowrap;
+  }
+  .badge.is-live { color: var(--green); border-color: var(--green); background: var(--green-dim); }
+  .badge.is-empty { color: var(--gold); border-color: var(--gold); background: var(--gold-dim); }
+
+  /* layout */
+  .grid { display: grid; grid-template-columns: 1fr 290px; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .side { order: 2; } }
+
+  /* chat */
+  .chat-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    box-shadow: var(--shadow); overflow: hidden; display: flex; flex-direction: column;
+    min-height: 560px;
+  }
+  .chat-log { flex: 1; padding: 22px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; max-height: 60vh; }
+  .msg { display: flex; gap: 10px; max-width: 92%; }
+  .msg.user { align-self: flex-end; flex-direction: row-reverse; }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; font-family: var(--font-mono);
+  }
+  .msg.bot .avatar { background: var(--accent-dim); color: var(--accent); }
+  .msg.user .avatar { background: var(--gold-dim); color: var(--gold); }
+  .bubble {
+    padding: 12px 15px; border-radius: 12px; font-size: 14.5px; line-height: 1.62;
+    background: var(--surface-2); border: 1px solid var(--border); min-width: 0;
+  }
+  .msg.user .bubble { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .bubble strong { color: inherit; }
+  .bubble .src {
+    display: block; margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--border-bright);
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--text-dim);
+  }
+  .bubble ul { margin: 8px 0 0; padding-left: 18px; }
+  .bubble li { margin-bottom: 7px; }
+  .bubble li:last-child { margin-bottom: 0; }
+  .trilingual { display: grid; gap: 6px; margin-top: 8px; }
+  .tri-row { display: flex; gap: 10px; font-size: 13.5px; }
+  .tri-k { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); min-width: 62px; padding-top: 3px; }
+
+  /* composer */
+  .composer { border-top: 1px solid var(--border); padding: 14px 16px; background: var(--surface-2); }
+  .chips { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 11px; }
+  .chip {
+    font-family: var(--font-body); font-size: 12px; padding: 6px 12px; border-radius: 999px;
+    border: 1px solid var(--border-bright); background: var(--surface); color: var(--text-dim);
+    cursor: pointer; transition: all 0.15s;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+  .input-row { display: flex; gap: 9px; }
+  .input-row input {
+    flex: 1; min-width: 0; font-family: var(--font-body); font-size: 14.5px; padding: 12px 15px;
+    border-radius: 10px; border: 1px solid var(--border-bright); background: var(--surface); color: var(--text);
+  }
+  .input-row input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .send {
+    font-family: var(--font-body); font-size: 14px; font-weight: 600; padding: 12px 20px;
+    border-radius: 10px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer;
+    transition: transform 0.12s, box-shadow 0.12s;
+  }
+  .send:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+  .send:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* sidebar */
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
+  .panel h2 {
+    font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 1.6px;
+    color: var(--text-dim); margin-bottom: 12px; display: flex; align-items: center; gap: 7px;
+  }
+  .panel h2::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .stat { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; padding: 5px 0; border-bottom: 1px dashed var(--border); }
+  .stat:last-child { border-bottom: none; }
+  .stat span:last-child { font-family: var(--font-mono); font-size: 12px; color: var(--text-bright); }
+  .panel p { font-size: 12.5px; line-height: 1.6; color: var(--text-dim); }
+  .panel p + p { margin-top: 8px; }
+  .panel code { font-family: var(--font-mono); font-size: 11px; background: var(--accent-dim); color: var(--accent); padding: 1px 5px; border-radius: 3px; }
+  .panel a { color: var(--accent); text-decoration: none; border-bottom: 1px solid transparent; }
+  .panel a:hover { border-bottom-color: var(--accent); }
+
+  /* empty state */
+  .empty {
+    text-align: center; padding: 48px 24px; color: var(--text-dim);
+  }
+  .empty h3 { font-family: var(--font-display); font-size: 20px; color: var(--text-bright); margin-bottom: 8px; }
+  .empty p { font-size: 14px; max-width: 46ch; margin: 0 auto 8px; }
+  .empty code { font-family: var(--font-mono); font-size: 12px; background: var(--accent-dim); color: var(--accent); padding: 2px 6px; border-radius: 4px; }
+
+  .toggle-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .toggle-line label { font-size: 12.5px; color: var(--text-dim); }
+  .switch { position: relative; width: 40px; height: 22px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; cursor: pointer; background: var(--border-bright); border-radius: 999px; transition: 0.2s; }
+  .slider::before { content: ''; position: absolute; height: 16px; width: 16px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
+  .switch input:checked + .slider { background: var(--green); }
+  .switch input:checked + .slider::before { transform: translateX(18px); }
+  .key-input {
+    width: 100%; font-family: var(--font-mono); font-size: 11.5px; padding: 8px 10px; margin-top: 8px;
+    border-radius: 8px; border: 1px solid var(--border-bright); background: var(--surface-2); color: var(--text);
+  }
+  .warn { font-size: 11.5px; color: var(--gold); margin-top: 7px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="top">
+    <div class="brand">
+      <div class="mark">प</div>
+      <div>
+        <h1>Pari</h1>
+        <p>GarbaPark Vadodara · parking assistant</p>
+      </div>
+    </div>
+    <div class="badge" id="statusBadge">Loading data…</div>
+  </div>
+
+  <div class="grid">
+
+    <section class="chat-card">
+      <div class="chat-log" id="log"></div>
+
+      <div class="composer">
+        <div class="chips" id="chips">
+          <button class="chip" data-q="What is the difference between a season pass and a daily pass?">Season vs daily pass</button>
+          <button class="chip" data-q="What if the camera does not read my number plate?">Camera won't read my plate</button>
+          <button class="chip" data-q="How do I get a refund if I could not use my daily pass?">Unused pass refund</button>
+          <button class="chip" data-q="parking slot in Gujarati">Word in Gujarati</button>
+        </div>
+        <form class="input-row" id="form">
+          <input id="input" type="text" autocomplete="off" placeholder="Ask about parking, passes, refunds…" aria-label="Ask Pari a question">
+          <button class="send" type="submit" id="sendBtn">Ask</button>
+        </form>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="panel">
+        <h2>What Pari knows</h2>
+        <div id="stats"><p>Reading the collected files…</p></div>
+      </div>
+
+      <div class="panel">
+        <h2>How this works</h2>
+        <p>Pari answers from content generated once by Gemini and saved as plain <code>JSON</code> in <code>docs/data/</code>.</p>
+        <p>The page never calls an AI service, so it keeps working with no API key, no quota and no bill.</p>
+        <p><a href="index.html">← Back to the project model</a></p>
+      </div>
+
+      <div class="panel">
+        <h2>Live mode (optional)</h2>
+        <div class="toggle-line">
+          <label for="liveToggle">Ask Gemini live</label>
+          <span class="switch"><input type="checkbox" id="liveToggle"><span class="slider"></span></span>
+        </div>
+        <input class="key-input" id="keyInput" type="password" placeholder="Gemini API key (optional)" autocomplete="off">
+        <p class="warn">Off by default. If you switch it on, your key stays in this browser tab only and calls go straight to Google. Never put a key in a page you share with others.</p>
+      </div>
+    </aside>
+
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var DATASETS = ['faq', 'tips', 'glossary', 'copy', 'checklist', 'seo'];
+  var STOP = new Set(('a an the is are was were do does did i me my we our you your it its of to in on at for with about and or if not no can could should would what which who how why when where this that these those please tell give me any some there their they he she from by as be been being have has had will just also').split(' '));
+
+  var state = { docs: [], meta: null, ready: false, live: false, key: '' };
+  var logEl = document.getElementById('log');
+  var badge = document.getElementById('statusBadge');
+  var statsEl = document.getElementById('stats');
+  var form = document.getElementById('form');
+  var input = document.getElementById('input');
+  var sendBtn = document.getElementById('sendBtn');
+
+  /* ---------- helpers ---------- */
+  function tokens(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\u0A80-\u0AFF\u0900-\u097F\s]/g, ' ')
+      .split(/\s+/)
+      .filter(function (t) { return t.length > 1 && !STOP.has(t); });
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function addMsg(role, html) {
+    var wrap = document.createElement('div');
+    wrap.className = 'msg ' + role;
+    wrap.innerHTML =
+      '<div class="avatar">' + (role === 'bot' ? 'प' : 'You') + '</div>' +
+      '<div class="bubble">' + html + '</div>';
+    logEl.appendChild(wrap);
+    logEl.scrollTop = logEl.scrollHeight;
+    return wrap;
+  }
+
+  /* ---------- load data ---------- */
+  function loadJSON(url) {
+    return fetch(url, { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+
+  function buildIndex() {
+    state.docs = [];
+
+    function push(list, type, textFn, payload) {
+      (list || []).forEach(function (item) {
+        state.docs.push({ type: type, text: textFn(item).toLowerCase(), payload: item });
+      });
+    }
+
+    var d = state.data || {};
+    push(d.faq, 'faq', function (x) { return x.q + ' ' + x.a + ' ' + (x.tags || []).join(' '); });
+    push(d.tips, 'tips', function (x) { return x.title + ' ' + x.body + ' ' + (x.category || ''); });
+    push(d.glossary, 'glossary', function (x) { return x.en + ' ' + x.gu + ' ' + x.hi + ' ' + x.meaning; });
+    push(d.copy, 'copy', function (x) { return x.key.replace(/_/g, ' ') + ' ' + x.en; });
+    push(d.checklist, 'checklist', function (x) { return x.action + ' ' + x.detail + ' ' + x.phase; });
+    push(d.seo, 'seo', function (x) { return x.page + ' ' + x.title + ' ' + x.description; });
+  }
+
+  function renderStats() {
+    var d = state.data || {};
+    var rows = [];
+    DATASETS.forEach(function (k) {
+      var n = (d[k] && d[k].length) || 0;
+      if (n) rows.push('<div class="stat"><span>' + esc(labelFor(k)) + '</span><span>' + n + '</span></div>');
+    });
+    var total = rows.length ? state.docs.length : 0;
+    var when = state.meta && state.meta.generated_at
+      ? new Date(state.meta.generated_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+      : '—';
+
+    statsEl.innerHTML = rows.length
+      ? rows.join('') + '<div class="stat"><span>Collected</span><span>' + esc(when) + '</span></div>'
+      : '<p>No data collected yet. Run the <code>Collect AI data</code> workflow to fill it.</p>';
+  }
+
+  function labelFor(k) {
+    return { faq: 'FAQs', tips: 'Tips', glossary: 'Glossary', copy: 'UI strings', checklist: 'Checklist', seo: 'SEO pages' }[k] || k;
+  }
+
+  function boot() {
+    var jobs = [loadJSON('data/_meta.json')].concat(
+      DATASETS.map(function (k) { return loadJSON('data/' + k + '.json'); })
+    );
+
+    Promise.all(jobs).then(function (res) {
+      state.meta = res[0] || null;
+      state.data = {};
+      DATASETS.forEach(function (k, i) {
+        var payload = res[i + 1];
+        state.data[k] = payload && Array.isArray(payload.items) ? payload.items : [];
+      });
+
+      buildIndex();
+      renderStats();
+
+      if (!state.docs.length) {
+        badge.textContent = 'No data yet';
+        badge.className = 'badge is-empty';
+        showEmpty();
+        return;
+      }
+
+      state.ready = true;
+      badge.textContent = 'Cached · ' + state.docs.length + ' entries';
+      badge.className = 'badge is-live';
+      greet();
+    });
+  }
+
+  function showEmpty() {
+    logEl.innerHTML =
+      '<div class="empty">' +
+        '<h3>Pari is waiting for her notes</h3>' +
+        '<p>The content has not been generated yet. In the repo, open the <strong>Actions</strong> tab, pick <strong>Collect AI data</strong>, and press <strong>Run workflow</strong>.</p>' +
+        '<p>Once it finishes, the JSON lands in <code>docs/data/</code> and this page works with no API key at all.</p>' +
+      '</div>';
+  }
+
+  function greet() {
+    addMsg('bot',
+      'Namaste. I am <strong>Pari</strong> — ask me about parking at the garba, passes, refunds, or a word in Gujarati.' +
+      '<span class="src">Answering from ' + state.docs.length + ' collected entries · no API key used</span>'
+    );
+  }
+
+  /* ---------- retrieval ---------- */
+  function score(queryTokens, doc) {
+    var s = 0;
+    for (var i = 0; i < queryTokens.length; i++) {
+      var t = queryTokens[i];
+      if (doc.text.indexOf(t) === -1) continue;
+      s += 1;
+      if (new RegExp('\\b' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(doc.text)) s += 1;
+    }
+    return s;
+  }
+
+  function search(q) {
+    var qt = tokens(q);
+    if (!qt.length) return [];
+    return state.docs
+      .map(function (doc) { return { doc: doc, s: score(qt, doc) }; })
+      .filter(function (x) { return x.s > 0; })
+      .sort(function (a, b) { return b.s - a.s; })
+      .slice(0, 4);
+  }
+
+  /* ---------- answering ---------- */
+  function answerFromCache(q) {
+    var hits = search(q);
+    if (!hits.length) {
+      return 'I could not find that in my notes yet. Try asking about passes, refunds, the number plate camera, ' +
+             'safety, or a parking word in Gujarati.';
+    }
+
+    var top = hits[0].doc;
+
+    if (top.type === 'faq') {
+      return '<strong>' + esc(top.payload.q) + '</strong><br>' + esc(top.payload.a) +
+             '<span class="src">From collected FAQ</span>';
+    }
+
+    if (top.type === 'glossary') {
+      var g = top.payload;
+      return '<strong>' + esc(g.en) + '</strong> — ' + esc(g.meaning) +
+             '<div class="trilingual">' +
+               '<div class="tri-row"><span class="tri-k">Gujarati</span><span>' + esc(g.gu) + '</span></div>' +
+               '<div class="tri-row"><span class="tri-k">Hindi</span><span>' + esc(g.hi) + '</span></div>' +
+             '</div><span class="src">From collected glossary</span>';
+    }
+
+    if (top.type === 'tips') {
+      var items = hits.filter(function (h) { return h.doc.type === 'tips'; }).slice(0, 3)
+        .map(function (h) { return '<li><strong>' + esc(h.doc.payload.title) + '</strong> — ' + esc(h.doc.payload.body) + '</li>'; });
+      if (items.length === 1) {
+        return '<strong>' + esc(top.payload.title) + '</strong><br>' + esc(top.payload.body) +
+               '<span class="src">From collected tips</span>';
+      }
+      return 'Here is what helps:<ul>' + items.join('') + '</ul><span class="src">From collected tips</span>';
+    }
+
+    if (top.type === 'checklist') {
+      return '<strong>' + esc(top.payload.action) + '</strong><br>' + esc(top.payload.detail) +
+             '<span class="src">From the organiser checklist (' + esc(top.payload.phase) + ')</span>';
+    }
+
+    if (top.type === 'copy') {
+      var c = top.payload;
+      return '<strong>' + esc(c.key.replace(/_/g, ' ')) + '</strong>' +
+             '<div class="trilingual">' +
+               '<div class="tri-row"><span class="tri-k">English</span><span>' + esc(c.en) + '</span></div>' +
+               '<div class="tri-row"><span class="tri-k">Gujarati</span><span>' + esc(c.gu) + '</span></div>' +
+               '<div class="tri-row"><span class="tri-k">Hindi</span><span>' + esc(c.hi) + '</span></div>' +
+             '</div><span class="src">From collected UI strings</span>';
+    }
+
+    return esc(top.payload.title || top.payload.q || 'See the collected notes.') +
+           '<span class="src">From collected data</span>';
+  }
+
+  function contextForLive(q) {
+    var hits = search(q).slice(0, 6);
+    if (!hits.length) return '';
+    return hits.map(function (h) {
+      var p = h.doc.payload;
+      return JSON.stringify(p);
+    }).join('\n');
+  }
+
+  function askLive(q) {
+    var ctx = contextForLive(q);
+    var prompt =
+      'You are Pari, a helpful parking assistant for Navratri garba venues in Vadodara, India. ' +
+      'Answer briefly in plain English. Use only the notes below where they are relevant; ' +
+      'if the notes do not cover it, say so and give general safe advice. Never invent venue names, prices or statistics.\n\n' +
+      'NOTES:\n' + (ctx || '(none)') + '\n\nQUESTION: ' + q;
+
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' +
+              encodeURIComponent(state.key);
+
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] })
+    })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (data) {
+        var txt = ((data.candidates || [])[0] || {}).content;
+        var parts = (txt && txt.parts) || [];
+        var out = parts.map(function (p) { return p.text || ''; }).join('').trim();
+        if (!out) throw new Error('empty reply');
+        return esc(out) + '<span class="src">Live Gemini answer · your key, your browser</span>';
+      });
+  }
+
+  /* ---------- interaction ---------- */
+  function handle(q) {
+    if (!q.trim()) return;
+    addMsg('user', esc(q));
+    input.value = '';
+
+    if (!state.ready) {
+      addMsg('bot', 'I do not have any collected notes yet, so I cannot answer from data. Run the <em>Collect AI data</em> workflow first.');
+      return;
+    }
+
+    if (state.live && state.key) {
+      sendBtn.disabled = true;
+      var pending = addMsg('bot', 'Thinking…');
+      askLive(q)
+        .then(function (html) { pending.querySelector('.bubble').innerHTML = html; })
+        .catch(function (err) {
+          pending.querySelector('.bubble').innerHTML =
+            'Live call failed (' + esc(err.message) + '). Falling back to my saved notes.<br><br>' + answerFromCache(q);
+        })
+        .then(function () { sendBtn.disabled = false; logEl.scrollTop = logEl.scrollHeight; });
+      return;
+    }
+
+    setTimeout(function () { addMsg('bot', answerFromCache(q)); }, 180);
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    handle(input.value);
+  });
+
+  document.getElementById('chips').addEventListener('click', function (e) {
+    var btn = e.target.closest('.chip');
+    if (btn) handle(btn.getAttribute('data-q'));
+  });
+
+  var liveToggle = document.getElementById('liveToggle');
+  var keyInput = document.getElementById('keyInput');
+  liveToggle.addEventListener('change', function () {
+    state.live = liveToggle.checked;
+    if (state.live && !state.key) keyInput.focus();
+    badge.textContent = state.live && state.key ? 'Live + cached' : (state.ready ? 'Cached · ' + state.docs.length + ' entries' : 'No data yet');
+    badge.className = state.live && state.key ? 'badge is-live' : (state.ready ? 'badge is-live' : 'badge is-empty');
+  });
+  keyInput.addEventListener('input', function () { state.key = keyInput.value.trim(); });
+
+  boot();
+})();
+</script>
+</body>
+</html>

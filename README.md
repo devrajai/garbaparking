@@ -36,11 +36,28 @@ GEMINI_API_KEY  ──►  GitHub Action  ──►  docs/data/*.json  ──►
 | Path | What it is |
 |---|---|
 | `docs/index.html` | The project model — problem, entry flow, pass rules, live find-my-vehicle map demo, rollout, free stack, privacy, cost. |
+| `docs/i18n.js` | The EN / ગુ language switch and the floating **Ask Pari** button. Dictionary is inlined so it works from `file://` too. |
+| `docs/i18n/gu.json` | Gujarati strings (227 entries). Source of truth for the toggle. |
 | `docs/pari.html` | **Pari**, the parking assistant. Reads `docs/data/` and answers offline. Optional live mode. |
 | `docs/data/` | Gemini-generated content as JSON. Committed, so it survives without a key. |
 | `scripts/collect.mjs` | The collector. Calls Gemini with structured-output schemas and writes the JSON. |
 | `.github/workflows/collect.yml` | Runs the collector, commits the data, optionally mirrors to Drive. |
 | `docs/jules-prompts.md` | Copy-paste prompt pack for [Google Jules](https://jules.google) — brief + 12 build tasks. |
+
+---
+
+## Gujarati toggle
+
+The project model page carries a fixed **EN / ગુ** switch in the bottom-left corner. It swaps every text node against the dictionary in `docs/i18n/gu.json`, so the whole page reads in Gujarati without a second HTML file.
+
+How it behaves:
+
+- The choice is remembered in `localStorage` and `<html lang>` is updated.
+- Anything missing from the dictionary simply stays in English — a gap never breaks the layout.
+- Strings that need context-specific wording use a `data-i18n-gu` attribute on the element, which overrides the dictionary.
+- The dictionary is **inlined into `docs/i18n.js`**, so the toggle also works when the file is opened directly from disk (where `fetch` is blocked). `gu.json` remains the editable source; re-inline it after editing.
+
+Two things deliberately stay in English: the Mermaid flowchart (its labels render into SVG at runtime) and the map popup text. Both are mostly technical terms — ANPR, QR, UPI, Leaflet.
 
 ---
 
